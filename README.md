@@ -11,7 +11,7 @@ common callback for tab selections and reselections.
 
 ## Installation
 
-Requires **iOS 18.4+** and **Swift 6.3+**.
+Requires **iOS 18.4+** and **Swift 6.4+**.
 
 In Xcode, choose **File → Add Packages…**, enter this repository's URL, and add
 the **TabBarMenu** product to your target.

@@ -1,4 +1,4 @@
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 
 import PackageDescription
 
@@ -24,7 +24,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/lynnswap/ABIBridge", .upToNextMinor(from: "0.20.4")),
+        .package(url: "https://github.com/lynnswap/ABIBridge", .upToNextMinor(from: "0.21.0")),
         .package(
             url: "https://github.com/swiftlang/swift-docc-plugin",
             from: "1.5.0"
