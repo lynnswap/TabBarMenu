@@ -9,6 +9,40 @@ The controller holds the delegate weakly, so keep it alive for as long as it is
 needed. Set `menuDelegate = nil` to detach interaction handling and restore the
 UIKit delegate.
 
+## Use a standalone tab bar
+
+When you manage a `UITabBar` directly, set its `menuDelegate`. The delegate
+receives the current `UITabBarItem` even after you reorder the items. This
+example opens a menu on long press and leaves ordinary taps to UIKit.
+
+```swift
+import TabBarMenu
+import UIKit
+
+final class ItemMenus: TabBarMenuDelegate {
+    func tabBar(
+        _ bar: UITabBar, prepareFor interaction: TabBarInteraction, on item: UITabBarItem
+    ) -> TabBarMenuPresentation? {
+        guard interaction == .longPress else { return nil }
+        let action = UIAction(title: "Hide") { [weak bar, weak item] _ in
+            guard let bar, let item, let items = bar.items, bar.selectedItem !== item else { return }
+            bar.setItems(items.filter { $0 !== item }, animated: true)
+        }
+        if bar.selectedItem === item { action.attributes = .disabled }
+        return TabBarMenuPresentation(menu: UIMenu(children: [action]))
+    }
+}
+```
+
+Keep the delegate alive, for example with a stored property on the view
+controller, and assign it with `bar.menuDelegate = itemMenus`. Setting it to
+`nil` removes the menu gestures. The bar anchors menus in its superview.
+You can set `bar.menuConfiguration.minimumPressDuration` and update an open
+menu with `bar.updateTabBarMenu(_:)`.
+
+If a `UITabBarController` owns the bar, set the controller's `menuDelegate`
+instead. The controller supplies the `UITab` or view controller behind each item.
+
 ## Add a menu to a regular tab
 
 Implement `prepareFor:on:` to choose which interactions show a menu. For example,

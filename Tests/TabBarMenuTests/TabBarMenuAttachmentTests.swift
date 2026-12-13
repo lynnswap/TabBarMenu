@@ -247,6 +247,23 @@ func rtlFallbackOrderingMapsIndicesToRightToLeftControls() async {
     #expect(sortedEntries.map(\.0) == Array(0..<entries.count))
 }
 
+@Test("Fallback controls with different widths follow their centers during item changes")
+@MainActor
+func overlappingControlOrder() throws {
+    let host = StandaloneTabBarHost()
+    host.tabBar.semanticContentAttribute = .forceLeftToRight
+    host.tabBar.items = (0..<3).map { NoViewTabBarItem(title: "Item \($0)", image: nil, tag: $0) }
+    host.layoutIfNeeded()
+    let coordinator = TabBarMenuCoordinator()
+    let views = coordinator.tabBarIndexedViews(in: host.tabBar).map(\.1)
+    try #require(views.count == 3)
+    // The last two items share a column. The top item extends past the first one.
+    views[0].frame = CGRect(x: 90, y: 10, width: 20, height: 20)
+    views[1].frame = CGRect(x: 80, y: 10, width: 60, height: 20)
+    views[2].frame = CGRect(x: 95, y: 30, width: 30, height: 20)
+    #expect(coordinator.tabBarIndexedViews(in: host.tabBar).map(\.1) == views)
+}
+
 @Test("LTR fallback ordering maps indices to left-to-right controls")
 @MainActor
 func ltrFallbackOrderingMapsIndicesToLeftToRightControls() async {
@@ -428,7 +445,7 @@ func coordinatorResolvesCurrentTabIndexFromSourceView() async {
     let resolvedIndex = coordinator.resolvedTabIndex(
         for: recognizer,
         sourceView: sourceView,
-        in: context.controller
+        in: context.controller.tabBar
     )
 
     #expect(resolvedIndex == 0)

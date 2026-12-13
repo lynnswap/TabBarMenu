@@ -39,6 +39,7 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
+    private weak var tabBar: UITabBar?
     private weak var tabBarController: UITabBarController?
     private var tabBarControllerDelegateProxy: TabBarMenuTabBarControllerDelegateProxy?
     private var moreNavigationDelegateProxy: TabBarMenuMoreNavigationDelegateProxy?
@@ -54,34 +55,31 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
         detach()
     }
 
-    func attach(to tabBarController: UITabBarController) {
-        if self.tabBarController !== tabBarController {
-            moreNavigationDelegateObservation = nil
-            if let previousController = self.tabBarController {
-                let tabBar = previousController.tabBar
-                tabBar.tabBarMenuLayoutHandler = nil
-                removeMenuGestures(from: tabBar)
-                uninstallSelectionHandler(from: previousController)
-                uninstallDelegateProxy(from: previousController)
-                _ = previousController.dismissTabBarMenuTransientOverflowIfNeeded()
-            }
-            lastGestureSyncEntries = []
-            menuHostButton?.removeFromSuperview()
-            menuHostButton = nil
-            self.tabBarController = tabBarController
+    func attach(to controller: UITabBarController) {
+        if tabBarController !== controller {
+            detach()
+            tabBarController = controller
         }
-        installRuntimeBridges(on: tabBarController)
+        installRuntimeBridges(on: controller.tabBar)
+        refreshInteractions()
+    }
+
+    func attach(to bar: UITabBar) {
+        if tabBar !== bar { detach() }
+        installRuntimeBridges(on: bar)
         refreshInteractions()
     }
 
     func detach() {
         moreNavigationDelegateObservation = nil
-        if let tabBar = tabBarController?.tabBar {
+        if let tabBar {
             tabBar.tabBarMenuLayoutHandler = nil
+            tabBar.tabBarMenuSelectionHandler = nil
+            tabBar.tabBarMenuControlSelectionHandler = nil
             removeMenuGestures(from: tabBar)
         }
+        tabBar = nil
         if let tabBarController {
-            uninstallSelectionHandler(from: tabBarController)
             uninstallDelegateProxy(from: tabBarController)
             _ = tabBarController.dismissTabBarMenuTransientOverflowIfNeeded()
         }
@@ -94,12 +92,11 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
     }
 
     func refreshInteractions() {
-        guard let tabBarController else {
-            return
+        if let tabBarController {
+            installDelegateProxy(on: tabBarController)
+            tabBarController.dismissInvalidTabBarMenuTransientOverflowIfNeeded()
         }
-        installDelegateProxy(on: tabBarController)
-        tabBarController.dismissInvalidTabBarMenuTransientOverflowIfNeeded()
-        synchronizeMenuGestures(in: tabBarController)
+        if let tabBar { synchronizeMenuGestures(in: tabBar) }
     }
 
     @discardableResult
@@ -119,49 +116,52 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
 
     // MARK: - Selection handling
 
-    private func installRuntimeBridges(on tabBarController: UITabBarController) {
-        installDelegateProxy(on: tabBarController)
-        let tabBar = tabBarController.tabBar
-        tabBar.tabBarMenuLayoutHandler = { [weak self] tabBar in
-            guard let self,
-                  let currentTabBarController = self.tabBarController,
-                  currentTabBarController.tabBar === tabBar else {
-                return
-            }
+    private func installRuntimeBridges(on bar: UITabBar) {
+        tabBar = bar
+        bar.tabBarMenuLayoutHandler = { [weak self] bar in
+            guard let self, self.tabBar === bar else { return }
             self.refreshInteractions()
         }
-        tabBar.tabBarMenuSelectionHandler = { [weak self, weak tabBarController] _, item in
-            guard let self, let tabBarController,
-                  let index = tabBarController.tabBar.items?.firstIndex(where: { $0 === item }),
-                  let sourceView = self.tabBarIndexedViews(in: tabBarController.tabBar)
-                    .first(where: { $0.0 == index })?.1 else { return true }
-            return self.handleInteraction(.tap, at: index, sourceView: sourceView)
+        bar.tabBarMenuSelectionHandler = { [weak self] bar, item in
+            guard let self, let index = bar.items?.firstIndex(where: { $0 === item }),
+                  let source = self.tabBarIndexedViews(in: bar).first(where: { $0.0 == index })?.1
+            else { return true }
+            return self.handleInteraction(.tap, at: index, sourceView: source)
         }
-        tabBar.tabBarMenuControlSelectionHandler = { [weak self, weak tabBarController] _, control in
-            guard let self, let tabBarController,
-                  let index = self.resolvedTabIndex(for: control, in: tabBarController) else {
-                return nil
-            }
+        bar.tabBarMenuControlSelectionHandler = { [weak self] bar, control in
+            guard let self, let index = self.resolvedTabIndex(for: control, in: bar) else { return nil }
             return self.handleInteraction(.tap, at: index, sourceView: control)
         }
     }
 
     /// Returns whether UIKit should continue processing the original tap.
     func handleInteraction(_ interaction: TabBarInteraction, at index: Int, sourceView: UIView) -> Bool {
-        guard let tabBarController, let delegate,
-              let item = tabBarController.tabBarMenuItem(at: index) else { return true }
+        guard let tabBar, let delegate else { return true }
         pendingSelection = nil
-        let presentation = delegate.tabBarController(tabBarController, prepareFor: interaction, on: item)
-        guard self.tabBarController === tabBarController else { return true }
-        if interaction == .longPress {
-            cancelTabBarTracking(for: sourceView)
+        let presentation: TabBarMenuPresentation?
+        let container: UIView?
+        let item: TabBarItem?
+        if let tabBarController {
+            guard let target = tabBarController.tabBarMenuItem(at: index) else { return true }
+            item = target
+            presentation = delegate.tabBarController(tabBarController, prepareFor: interaction, on: target)
+            container = tabBarController.view
+        } else {
+            guard let items = tabBar.items, items.indices.contains(index), items[index].isEnabled else { return true }
+            item = nil
+            presentation = delegate.tabBar(tabBar, prepareFor: interaction, on: items[index])
+            container = tabBar.superview
         }
+        guard self.tabBar === tabBar else { return true }
+        if interaction == .longPress { cancelTabBarTracking(for: sourceView) }
         if let presentation {
-            let containerView: UIView = tabBarController.view
-            let hostButton = makeMenuHostButton(in: containerView)
+            // The delegate can dismiss the bar while preparing the menu.
+            // UIKit requires a window for the button's targeted preview.
+            guard let container, container.window != nil else { return false }
+            let hostButton = makeMenuHostButton(in: container)
             hostButton.preferredMenuElementOrder = presentation.preferredMenuElementOrder
             hostButton.frame = tabBarMenuAnchorFrame(
-                tabFrame: sourceView.convert(sourceView.bounds, to: containerView),
+                tabFrame: sourceView.convert(sourceView.bounds, to: container),
                 placement: presentation.anchorPlacement
             )
             hostButton.menu = presentation.menu
@@ -169,6 +169,7 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
             cancelTabBarTracking(for: sourceView)
             return false
         }
+        guard let tabBarController, let item else { return interaction == .tap }
         guard interaction == .tap else { return false }
         installDelegateProxy(on: tabBarController)
         if item.isMore, let content = item.content {
@@ -320,11 +321,6 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    private func uninstallSelectionHandler(from tabBarController: UITabBarController) {
-        tabBarController.tabBar.tabBarMenuSelectionHandler = nil
-        tabBarController.tabBar.tabBarMenuControlSelectionHandler = nil
-    }
-
     private func installDelegateProxy(on tabBarController: UITabBarController) {
         let proxy = tabBarControllerDelegateProxy ?? TabBarMenuTabBarControllerDelegateProxy()
         proxy.tabBarController = tabBarController
@@ -406,8 +402,7 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    private func synchronizeMenuGestures(in tabBarController: UITabBarController) {
-        let tabBar = tabBarController.tabBar
+    private func synchronizeMenuGestures(in tabBar: UITabBar) {
         let indexedViews = tabBarIndexedViews(in: tabBar)
         let syncEntries = indexedViews.map { index, view in
             GestureSyncEntry(
@@ -475,7 +470,7 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
             control.cancelTracking(with: nil)
             return
         }
-        guard let tabBar = tabBarController?.tabBar else {
+        guard let tabBar else {
             return
         }
         let buttons = tabBarControls(in: tabBar)
@@ -539,10 +534,10 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
         return (topLevelControls.isEmpty ? controls : topLevelControls).sorted { left, right in
             let leftFrame = left.convert(left.bounds, to: tabBar)
             let rightFrame = right.convert(right.bounds, to: tabBar)
-            if isRTL {
-                return leftFrame.minX > rightFrame.minX
+            if leftFrame.midX == rightFrame.midX {
+                return leftFrame.midY < rightFrame.midY
             }
-            return leftFrame.minX < rightFrame.minX
+            return isRTL ? leftFrame.midX > rightFrame.midX : leftFrame.midX < rightFrame.midX
         }
     }
 
@@ -561,26 +556,26 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
     @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began,
               let view = recognizer.view,
-              let tabBarController,
+              let tabBar,
               let longPressRecognizer = recognizer as? TabBarMenuLongPressGestureRecognizer else {
             return
         }
-        if let currentTabIndex = resolvedTabIndex(for: longPressRecognizer, sourceView: view, in: tabBarController) {
+        if let currentTabIndex = resolvedTabIndex(for: longPressRecognizer, sourceView: view, in: tabBar) {
             _ = handleInteraction(.longPress, at: currentTabIndex, sourceView: view)
             return
         }
 
         refreshInteractions()
-        guard let currentTabIndex = resolvedTabIndex(for: longPressRecognizer, sourceView: view, in: tabBarController) else {
+        guard let currentTabIndex = resolvedTabIndex(for: longPressRecognizer, sourceView: view, in: tabBar) else {
             return
         }
         _ = handleInteraction(.longPress, at: currentTabIndex, sourceView: view)
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // A tab bar that shows only its selected tab expands while it is pressed. That press opens
-        // the bar. It is not a long press on the tab.
-        guard let view = gestureRecognizer.view, let tabBar = tabBarController?.tabBar else {
+        // A controller can collapse its bar to one item and use the first press
+        // to expand it. A standalone bar may simply be clipped by its container.
+        guard tabBarController != nil, let view = gestureRecognizer.view, let tabBar else {
             return true
         }
         return !showsOnlyTab(view, in: tabBar)
@@ -621,25 +616,18 @@ final class TabBarMenuCoordinator: NSObject, UIGestureRecognizerDelegate {
     func resolvedTabIndex(
         for recognizer: TabBarMenuLongPressGestureRecognizer,
         sourceView: UIView,
-        in tabBarController: UITabBarController
+        in tabBar: UITabBar
     ) -> Int? {
-        guard let currentTabIndex = resolvedTabIndex(for: sourceView, in: tabBarController) else {
+        guard let currentTabIndex = resolvedTabIndex(for: sourceView, in: tabBar) else {
             return nil
         }
         recognizer.tabIndex = currentTabIndex
         return currentTabIndex
     }
 
-    func resolvedTabIndex(for sourceView: UIView, in tabBarController: UITabBarController) -> Int? {
-        if let directMatch = tabBarIndexedViews(in: tabBarController.tabBar).first(where: { $0.1 === sourceView })?.0 {
-            return directMatch
-        }
-
-        guard let control = sourceView as? UIControl else {
-            return nil
-        }
-
-        return tabBarFallbackControls(in: tabBarController.tabBar).firstIndex(where: { $0 === control })
+    func resolvedTabIndex(for sourceView: UIView, in tabBar: UITabBar) -> Int? {
+        // Disappearing controls can stay in the hierarchy during animated item changes.
+        tabBarIndexedViews(in: tabBar).first(where: { $0.1 === sourceView })?.0
     }
 }
 

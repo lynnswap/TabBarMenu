@@ -17,6 +17,29 @@ final class TabBarDemoUITests: XCTestCase {
         continueAfterFailure = false
     }
     @MainActor
+    func testStandaloneBarPreservesSelectionWhilePresentingMenus() {
+        app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-standalone-bar"]
+        app.launch()
+        let bar = app.tabBars.firstMatch
+        let home = bar.buttons["Home"]
+        let notifications = bar.buttons["Notifications"]
+        XCTAssertTrue(notifications.waitForExistence(timeout: Timing.ui))
+        notifications.press(forDuration: Timing.menuPress)
+        let options = waitForMenuItem(named: "Options for Notifications", timeout: Timing.short)
+        XCTAssertTrue(options.exists)
+        options.tap()
+        XCTAssertTrue(home.isSelected)
+        notifications.tap()
+        XCTAssertTrue(notifications.isSelected)
+        bar.buttons["Profile"].tap()
+        let profileOptions = waitForMenuItem(named: "Options for Profile", timeout: Timing.short)
+        XCTAssertTrue(profileOptions.exists)
+        profileOptions.tap()
+        XCTAssertTrue(notifications.isSelected)
+    }
+
+    @MainActor
     func testMenuSearchAndMoreFlow() {
         launchApp()
         let tabBar = app.tabBars.firstMatch
