@@ -26,6 +26,75 @@ private final class InteractionDelegate: TabBarMenuDelegate {
 }
 
 @MainActor
+private final class StandaloneMenuDelegate: NSObject, UITabBarDelegate, TabBarMenuDelegate {
+    var received: [UITabBarItem] = []
+
+    func tabBar(
+        _ tabBar: UITabBar, prepareFor interaction: TabBarInteraction, on item: UITabBarItem
+    ) -> TabBarMenuPresentation? {
+        received.append(item)
+        guard interaction == .longPress else { return nil }
+        return .init(menu: UIMenu(children: [UIAction(title: "Open") { _ in }]), anchorPlacement: .inside)
+    }
+}
+
+@Test("A standalone bar tracks current items, anchors menus outside the bar and preserves its selection delegate")
+@MainActor
+func standaloneBarMenusFollowItems() throws {
+    let host = StandaloneTabBarHost()
+    let controller = UIViewController()
+    controller.view.addSubview(host.containerView)
+    let window = WindowHost(rootViewController: controller)
+    defer { window.window.isHidden = true }
+    let bar = host.tabBar
+    let delegate = StandaloneMenuDelegate()
+    let first = UITabBarItem(title: "First", image: nil, tag: 0)
+    let second = UITabBarItem(title: "Second", image: nil, tag: 1)
+    bar.delegate = delegate
+    bar.items = [first, second]
+    bar.menuDelegate = delegate
+    host.layoutIfNeeded()
+    bar.menuConfiguration.minimumPressDuration = 0.5
+    #expect(menuLongPressDurationsByIndex(in: bar) == [0: 0.5, 1: 0.5])
+
+    bar.setItems([second, first], animated: false)
+    bar.selectedItem = first
+    host.layoutIfNeeded()
+    let source = try #require(tabBarButtonViews(in: bar).first)
+    let coordinator = try #require(bar.tabBarMenuCoordinator)
+    #expect(coordinator.handleInteraction(.tap, at: 0, sourceView: source))
+    #expect(!coordinator.handleInteraction(.longPress, at: 0, sourceView: source))
+    #expect(delegate.received == [second, second])
+    #expect(bar.selectedItem === first)
+    let button = try #require(host.containerView.subviews.compactMap { $0 as? UIButton }.first)
+    let frame = source.convert(source.bounds, to: host.containerView)
+    #expect(button.frame == tabBarMenuAnchorFrame(tabFrame: frame, placement: .inside))
+    #expect(bar.updateTabBarMenu { _ in UIMenu(children: [UIAction(title: "Updated") { _ in }]) })
+    #expect(button.menu?.children.map(\.title) == ["Updated"])
+
+    bar.menuDelegate = nil
+    #expect(bar.delegate === delegate)
+    #expect(menuLongPressRecognizers(in: bar).isEmpty)
+    #expect(button.superview == nil)
+    #expect(bar.tabBarMenuInstalledSelectionOverrideKind == .none)
+}
+
+@Test("A detached standalone bar cannot present a menu")
+@MainActor
+func detachedBarDoesNotPresentMenu() throws {
+    let host = StandaloneTabBarHost()
+    let bar = host.tabBar
+    let delegate = StandaloneMenuDelegate()
+    bar.items = [UITabBarItem(title: "First", image: nil, tag: 0)]
+    bar.menuDelegate = delegate
+    host.layoutIfNeeded()
+    let source = try #require(tabBarButtonViews(in: bar).first)
+    let coordinator = try #require(bar.tabBarMenuCoordinator)
+    #expect(!coordinator.handleInteraction(.longPress, at: 0, sourceView: source))
+    #expect(!bar.updateTabBarMenu { $0 })
+}
+
+@MainActor
 private final class SelectionPermissionDelegate: NSObject, UITabBarControllerDelegate {
     var allowsSelection = false
     func tabBarController(_ controller: UITabBarController, shouldSelectTab tab: UITab) -> Bool { allowsSelection }
@@ -256,7 +325,7 @@ func overflowLongPressUsesItemIdentity() async throws {
     let coordinator = try #require(context.controller.tabBarMenuCoordinator)
     for (index, item) in (context.controller.tabBar.items ?? []).enumerated() {
         let view = try #require(tabBarItemView(item))
-        #expect(coordinator.resolvedTabIndex(for: view, in: context.controller) == index)
+        #expect(coordinator.resolvedTabIndex(for: view, in: context.controller.tabBar) == index)
     }
 }
 

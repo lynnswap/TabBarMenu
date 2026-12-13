@@ -4,8 +4,12 @@ Prepare tab bar interactions and receive completed selections, including More co
 
 ## Overview
 
-TabBarMenu adds tap and long-press menus to `UITabBarController`, with support
-for both `UITab` and classic `viewControllers` configurations.
+For a standalone `UITabBar`, set the bar's `menuDelegate` and implement
+``TabBarMenuDelegate/tabBar(_:prepareFor:on:)``. UIKit continues to deliver
+selections to the bar's `UITabBarDelegate`.
+
+For `UITabBarController`, TabBarMenu supports both `UITab` and classic
+`viewControllers` configurations.
 
 Set `menuDelegate` to a ``TabBarMenuDelegate`` and return a
 ``TabBarMenuPresentation`` from `prepareFor:on:` to show a menu. Use the

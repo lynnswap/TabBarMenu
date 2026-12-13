@@ -77,6 +77,15 @@ public struct TabBarMenuPresentation {
 /// Prepares tab bar interactions and receives completed user selections.
 @MainActor
 public protocol TabBarMenuDelegate: AnyObject {
+    /// Prepares an interaction on a standalone tab bar. Return a menu to consume
+    /// the interaction, or nil to let UIKit handle a tap through UITabBarDelegate.
+    /// A long press doesn't select the item.
+    func tabBar(
+        _ tabBar: UITabBar,
+        prepareFor interaction: TabBarInteraction,
+        on item: UITabBarItem
+    ) -> TabBarMenuPresentation?
+
     /// Called once after recognizing a tap or long press, before changing selection or showing a menu.
     ///
     /// Return a presentation to consume the interaction by showing its menu. Return nil to
@@ -114,6 +123,12 @@ public protocol TabBarMenuDelegate: AnyObject {
 }
 
 public extension TabBarMenuDelegate {
+    func tabBar(
+        _ tabBar: UITabBar,
+        prepareFor interaction: TabBarInteraction,
+        on item: UITabBarItem
+    ) -> TabBarMenuPresentation? { nil }
+
     func tabBarController(
         _ tabBarController: UITabBarController,
         prepareFor interaction: TabBarInteraction,
@@ -136,39 +151,45 @@ public extension TabBarMenuDelegate {
 }
 
 @MainActor
+public extension UITabBar {
+    /// Supplies menus for individual items without replacing the bar's selection
+    /// delegate. The bar holds this delegate weakly. Assign nil to detach.
+    ///
+    /// For a bar managed by a UITabBarController, set the controller's
+    /// menuDelegate instead. A standalone bar anchors menus in its superview.
+    var menuDelegate: TabBarMenuDelegate? {
+        get { tabBarMenuCoordinator?.delegate }
+        set { configureMenuDelegate(newValue) { $0.attach(to: self) } }
+    }
+
+    /// Configures long presses. The bar's owner supplies all visible items,
+    /// including any item that represents overflow.
+    var menuConfiguration: TabBarMenuConfiguration {
+        get { storedTabBarMenuConfiguration }
+        set { storedTabBarMenuConfiguration = newValue }
+    }
+
+    /// Updates the menu shown from this standalone tab bar, if available.
+    @discardableResult
+    func updateTabBarMenu(_ update: (UIMenu?) -> UIMenu?) -> Bool {
+        tabBarMenuCoordinator?.updateVisibleMenu(update) ?? false
+    }
+}
+
+@MainActor
 public extension UITabBarController {
     /// The delegate that supplies menus for tab bar items.
     /// Set this to automatically attach menu handling to the tab bar controller.
     /// Set to `nil` to remove menu handling and associated gestures.
     var menuDelegate: TabBarMenuDelegate? {
-        get {
-            tabBarMenuCoordinator?.delegate
-        }
-        set {
-            if let delegate = newValue {
-                let coordinator = tabBarMenuCoordinator ?? TabBarMenuCoordinator()
-                coordinator.delegate = delegate
-                coordinator.configuration = tabBarMenuConfiguration
-                coordinator.attach(to: self)
-                tabBarMenuCoordinator = coordinator
-            } else {
-                if let coordinator = tabBarMenuCoordinator {
-                    coordinator.delegate = nil
-                    coordinator.detach()
-                }
-                tabBarMenuCoordinator = nil
-            }
-        }
+        get { tabBarMenuCoordinator?.delegate }
+        set { configureMenuDelegate(newValue) { $0.attach(to: self) } }
     }
 
     /// Configuration for TabBarMenu behaviors.
     var menuConfiguration: TabBarMenuConfiguration {
-        get {
-            tabBarMenuConfiguration
-        }
-        set {
-            tabBarMenuConfiguration = newValue
-        }
+        get { storedTabBarMenuConfiguration }
+        set { storedTabBarMenuConfiguration = newValue }
     }
 
     /// Updates the configuration using an inout block.
@@ -206,8 +227,33 @@ public extension UITabBarController {
             self.tabBarMenuCoordinator?.selectFromUser(.viewController(viewController))
         }
     }
+}
 
-    internal var tabBarMenuCoordinator: TabBarMenuCoordinator? {
+@MainActor
+protocol TabBarMenuOwner: AnyObject {}
+
+extension UITabBarController: TabBarMenuOwner {}
+extension UITabBar: TabBarMenuOwner {}
+
+extension TabBarMenuOwner {
+    fileprivate func configureMenuDelegate(
+        _ delegate: TabBarMenuDelegate?,
+        attach: (TabBarMenuCoordinator) -> Void
+    ) {
+        guard let delegate else {
+            tabBarMenuCoordinator?.delegate = nil
+            tabBarMenuCoordinator?.detach()
+            tabBarMenuCoordinator = nil
+            return
+        }
+        let coordinator = tabBarMenuCoordinator ?? TabBarMenuCoordinator()
+        coordinator.delegate = delegate
+        coordinator.configuration = storedTabBarMenuConfiguration
+        attach(coordinator)
+        tabBarMenuCoordinator = coordinator
+    }
+
+    var tabBarMenuCoordinator: TabBarMenuCoordinator? {
         get {
             ObjectiveCInterop.associatedObject(for: self, key: &TabBarMenuAssociatedKeys.coordinator)
         }
@@ -221,7 +267,7 @@ public extension UITabBarController {
         }
     }
 
-    private var tabBarMenuConfiguration: TabBarMenuConfiguration {
+    fileprivate var storedTabBarMenuConfiguration: TabBarMenuConfiguration {
         get {
             ObjectiveCInterop.associatedObject(for: self, key: &TabBarMenuAssociatedKeys.configuration)
                 ?? TabBarMenuConfiguration()

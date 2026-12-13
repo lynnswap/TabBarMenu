@@ -387,6 +387,32 @@ private struct SampleTabView: View {
     }
 }
 
+private struct StandaloneBar: UIViewRepresentable {
+    final class Coordinator: NSObject, UITabBarDelegate, TabBarMenuDelegate {
+        func tabBar(
+            _ tabBar: UITabBar, prepareFor interaction: TabBarInteraction, on item: UITabBarItem
+        ) -> TabBarMenuPresentation? {
+            guard interaction == .longPress || item.tag == 2, let title = item.title else { return nil }
+            return .init(menu: UIMenu(children: [UIAction(title: "Options for " + title) { _ in }]))
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UITabBar {
+        let bar = UITabBar()
+        bar.items = PreviewTabDefaults.initialTabs.enumerated().map { index, tab in
+            UITabBarItem(title: tab.title, image: UIImage(systemName: tab.systemImageName), tag: index)
+        }
+        bar.selectedItem = bar.items?.first
+        bar.delegate = context.coordinator
+        bar.menuDelegate = context.coordinator
+        return bar
+    }
+
+    func updateUIView(_ bar: UITabBar, context: Context) {}
+}
+
 private struct TabBarMenuPreviewRepresentable: UIViewControllerRepresentable {
     let mode: TabBarMenuPreviewMode
     let viewModel: TabBarMenuPreviewViewModel
@@ -413,6 +439,17 @@ public struct TabBarMenuPreviewScreen: View {
     }
 
     public var body: some View {
+        if ProcessInfo.processInfo.arguments.contains("-standalone-bar") {
+            VStack {
+                Spacer()
+                StandaloneBar().fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            controllerPreview
+        }
+    }
+
+    private var controllerPreview: some View {
         TabBarMenuPreviewRepresentable(mode: mode, viewModel: viewModel)
             .ignoresSafeArea()
             .safeAreaInset(edge: .top) {

@@ -1,8 +1,8 @@
 # TabBarMenu
 
-Add tap and long-press menus to `UITabBarController`, including its **More** tab.
-Works with both `UITab` and classic `viewControllers` configurations, with a
-common callback for tab selections and reselections.
+Add tap and long-press menus to a standalone `UITabBar` or a `UITabBarController`.
+For controllers, TabBarMenu handles **More** and reports selections and
+reselections for both `UITab` and `viewControllers` configurations.
 
 ![TabBarMenu preview](Docs/images/anchor-above.webp)
 
@@ -57,6 +57,13 @@ Use `selectionAction(for:)` for menu entries that select tabs.
 The controller holds `menuDelegate` weakly. Keep a separate delegate alive for
 as long as it is needed, or use the controller itself as above. Set
 `menuDelegate = nil` to detach menu handling.
+
+## Standalone tab bars
+
+Set `bar.menuDelegate` on a `UITabBar` you own. Implement
+`tabBar(_:prepareFor:on:)` to provide a menu for the pressed `UITabBarItem`.
+Keep your `UITabBarDelegate` to handle taps that don't open a menu.
+See the [standalone example](Sources/TabBarMenu/TabBarMenu.docc/UsingTabBarMenu.md#use-a-standalone-tab-bar).
 
 ## Learn more
 
