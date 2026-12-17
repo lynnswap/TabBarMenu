@@ -69,7 +69,7 @@ See the [standalone example](Sources/TabBarMenu/TabBarMenu.docc/UsingTabBarMenu.
 
 - [Usage guide](Sources/TabBarMenu/TabBarMenu.docc/UsingTabBarMenu.md) — regular-tab menus,
   selection callbacks, classic view-controller tab bars, and presentation options.
-- [API reference](https://lynnswap.github.io/TabBarMenu/documentation/tabbarmenu/)
+- [API reference](https://lynns-lab.github.io/TabBarMenu/documentation/tabbarmenu/)
 - [Migrating from 0.5.x](Docs/Migrations/MigratingFrom0_5.md)
 
 Open [TabBarMenu.xcworkspace](TabBarMenu.xcworkspace) to work with the package,
