@@ -12,6 +12,11 @@ on:
       - README.md
       - LICENSE
   workflow_dispatch:
+    inputs:
+      github-image:
+        description: Test the runtimes on the GitHub-hosted Xcode 27 image
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,16 +35,12 @@ jobs:
       - run: ruby -c .github/scripts/resolve-xcode.rb
 
   package-tests:
-    name: Package tests on ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: xcode-27
-            xcode_major: '27'
-            allow_prerelease: true
+    name: Package tests
     uses: ./.github/workflows/runtime-tests.yml
     with:
-      runner: ${{ matrix.runner }}
-      xcode_major: ${{ matrix.xcode_major }}
-      allow_prerelease: ${{ matrix.allow_prerelease }}
+      runner: >-
+        ${{ github.repository_id == '1122333697' && github.repository_owner_id == '350999201' &&
+            !(github.event_name == 'workflow_dispatch' && inputs.github-image) &&
+            'xcode-runnerkit-public' || 'xcode-27' }}
+      xcode_major: '27'
+      allow_prerelease: true

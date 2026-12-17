@@ -13,8 +13,6 @@ def version_components(version):
 
 
 def supported_runtimes(runtimes):
-    # Multiple installed builds can share one runtime identifier. simctl selects
-    # the installed build for that identifier when creating a destination.
     selected = {}
     for runtime in runtimes:
         if not runtime["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-"):
@@ -31,9 +29,11 @@ def supported_runtimes(runtimes):
 def test_matrix(runtimes):
     if not runtimes:
         raise ValueError("No available iOS 18.4+, 26.1+, or 27.x runtime is installed.")
+    # supported_runtimes returns versions in ascending order.
+    latest = {version_components(runtime["version"])[0]: runtime for runtime in runtimes}
     return {"include": [
         {"runtime": runtime["identifier"], "version": runtime["version"]}
-        for runtime in runtimes
+        for runtime in latest.values()
     ]}
 
 
@@ -78,8 +78,8 @@ def main():
     matrix = test_matrix(runtimes)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
         output.write(f"matrix={json.dumps(matrix)}\n")
-    for runtime in runtimes:
-        print(f"iOS {runtime['version']}: {runtime['identifier']}")
+    for job in matrix["include"]:
+        print(f"iOS {job['version']}: {job['runtime']}")
 
 
 if __name__ == "__main__":
