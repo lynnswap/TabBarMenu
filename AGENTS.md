@@ -6,7 +6,7 @@
 - The minimal UIKit host completes application initialization before tests begin. Hostless `xctest` on iOS 26.2 with Xcode 26.3 can block in `UIViewController` / `UIScreen` initialization while waiting for SpringBoard and RunningBoard.
 - Required local validation: run package tests on the latest available runtime of each supported major version: iOS 18.x (18.4 or later), 26.x, and 27.x.
 - CI discovers every installed, available iOS 18.x (18.4 or later), 26.x (26.1 or later), and 27.x runtime and creates a test job for each runtime identifier. iOS 26.0.x is excluded from CI. New minor and patch runtimes within this range are included automatically when added to the runner image.
-- CI uses the latest Xcode 27 (including prereleases) on `xcode-27`. The package and ABIBridge require Swift 6.4 or later.
+- CI runs Xcode 27.3 in the disposable public VM. Select `github-image` in **Run workflow** to use the latest Xcode 27 on the GitHub-hosted image and test its installed runtimes. The package and ABIBridge require Swift 6.4 or later.
 - Each CI test job creates an iPhone supported by its runtime and deletes that Simulator afterward.
 - Local example commands, after replacing `OS=<version>` with your latest available major runtime:
   - `xcodebuild test -workspace TabBarMenu.xcworkspace -scheme TabBarMenuHostedTests -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.x' -enableCodeCoverage NO -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1`
