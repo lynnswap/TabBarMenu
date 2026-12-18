@@ -28,9 +28,13 @@ concurrency:
 jobs:
   script-tests:
     name: CI script tests
-    runs-on: ubuntu-24.04
+    runs-on: >-
+      ${{ github.repository_id == '1122333697' && github.repository_owner_id == '350999201' &&
+          'xcode-runnerkit-public' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
       - run: python3 -m unittest discover -s .github/scripts/tests -p 'test_*.py'
       - run: ruby -c .github/scripts/resolve-xcode.rb
 
