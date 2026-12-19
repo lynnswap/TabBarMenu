@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   discover:
-    name: Discover installed iOS runtimes
+    name: Check CI scripts and discover installed iOS runtimes
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 10
     outputs:
@@ -39,10 +39,17 @@ jobs:
       - name: Discover installed supported runtimes
         id: runtimes
         run: python3 .github/scripts/ios-runtime-matrix.py discover
+      - name: Test CI scripts
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s .github/scripts/tests -p 'test_*.py'
+      - name: Check Xcode resolver syntax
+        if: ${{ !cancelled() }}
+        run: ruby -c .github/scripts/resolve-xcode.rb
 
   test:
     name: iOS ${{ matrix.version }}
     needs: discover
+    if: ${{ !cancelled() && needs.discover.outputs.matrix != '' }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 20
     strategy:
