@@ -18,18 +18,19 @@ permissions:
 
 jobs:
   discover:
-    name: Discover installed iOS runtimes
+    name: Check CI scripts and discover installed iOS runtimes
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.runtimes.outputs.matrix }}
     steps:
+      - id: checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
       - name: Verify Xcode 27.3 in the public VM
         if: runner.environment == 'self-hosted'
         run: xcodebuild -version | grep -Fx 'Xcode 27.3'
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          persist-credentials: false
       - name: Resolve Xcode
         if: runner.environment == 'github-hosted'
         env:
@@ -39,10 +40,17 @@ jobs:
       - name: Discover installed supported runtimes
         id: runtimes
         run: python3 .github/scripts/ios-runtime-matrix.py discover
+      - name: Test CI scripts
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: python3 -m unittest discover -s .github/scripts/tests -p 'test_*.py'
+      - name: Check Xcode resolver syntax
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: ruby -c .github/scripts/resolve-xcode.rb
 
   test:
     name: iOS ${{ matrix.version }}
     needs: discover
+    if: ${{ !cancelled() && needs.discover.outputs.matrix != '' }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 20
     strategy:
